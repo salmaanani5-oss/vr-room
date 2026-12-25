@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Room 05 | Library and lounge</title>
+  <script src="https://aframe.io/releases/1.8.0/aframe.min.js"></script>
+<style>
+body{margin:0;font:14px Arial,sans-serif;color:#233733}
+#panel{position:fixed;z-index:99;bottom:4%;left:50%;transform:translateX(-50%);width:max-content;max-width:94vw;background:#fffdf7f5;padding:8px;border-radius:16px;box-shadow:0 5px 30px #28261d29}
+#panel,#design,.pair{display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap}
+[hidden],#status:empty{display:none!important}
+.pair{background:#edece6;padding:3px;border-radius:10px;gap:0}
+button{font:600 13px Arial;color:inherit;background:none;border:none;padding:12px;cursor:pointer;border-radius:8px}
+button[aria-pressed=true]{background:white;box-shadow:0 1px 4px #263c3930}
+button:hover{background:#ffffffb0}
+button[data-c]::before{content:'';display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;background:var(--c)}
+#enter,#exit{background:#203f39;color:white}
+#status{font-size:12px;max-width:260px;padding:0 6px}
+body.vr #panel{bottom:1%;padding:3px}
+@media(max-width:820px){button{font-size:12px;padding:10px 7px}#panel{bottom:2%;padding:4px}#design{gap:3px}}
+</style></head>
+<body>
+<div id="panel">
+<div id="design">
+<div class="pair"><button data-c style="--c:#AE4333" onclick="color('#AE4333')">Red Chair</button><button data-c style="--c:#254F76" onclick="color('#254F76')">Blue Chair</button></div>
+<div class="pair"><button onclick="moveChair(-0.81)">Layout A</button><button onclick="moveChair(1.01)">Layout B</button></div>
+<div class="pair"><button data-c style="--c:#EBD8BC" onclick="wall('#EBD8BC')">Beige Wall</button><button data-c style="--c:#94AB93" onclick="wall('#94AB93')">Green Wall</button></div>
+<button onclick="resetRoom()">Reset</button></div>
+<button id="enter">Enter VR</button><button id="reset" hidden>Recenter</button><button id="exit" hidden>Exit VR</button><span id="status" role="status"></span></div>
+<a-scene renderer="logarithmicDepthBuffer: true" xr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false" background="color: #D9E8F0">
+    <a-box position="0 -0.05 -2" width="5" height="0.1" depth="4" color="#D8C2A8"></a-box>
+    <a-box id="backWall" position="0 1.5 -4" width="5" height="3" depth="0.1" color="#EBD8BC"></a-box>
+    <a-box position="-2.5 1.5 -2" width="0.1" height="3" depth="4" color="#DEDCD2"></a-box>
+    <a-box position="2.5 1.5 -2" width="0.1" height="3" depth="4" color="#DEDCD2"></a-box>
+    <a-entity id="chair"></a-entity>
+    <a-light type="ambient" intensity="1.55" color="#fffcf8"></a-light>
+    <a-light type="directional" intensity="1.85" position="-3 5 3"></a-light>
+    <a-camera id="view" position="0 1.6 0" look-controls="magicWindowTrackingEnabled: false" wasd-controls="acceleration: 18"></a-camera>
+  </a-scene>
+<script>
+document.querySelector("#panel").addEventListener("click",e=>{if(e.target.tagName==="BUTTON")e.target.blur();});
+function select(i,j){
+ document.querySelectorAll('.pair')[i].querySelectorAll('button').forEach((b,k)=>b.setAttribute('aria-pressed',String(k===j)));
+}
+function color(c){select(0,c==='#AE4333'?0:1);fabric.color.set(c);}
+function moveChair(x){select(1,x===0?-1:x<0?0:1);layout(x);}
+function wall(c){select(2,c==='#EBD8BC'?0:1);document.querySelector("#backWall").setAttribute("color",c);}
+function resetRoom(){color("#AE4333");moveChair(0);wall("#EBD8BC");}
+const scene=document.querySelector('a-scene'), view=document.querySelector('#view');
+const enter=document.querySelector('#enter'), exit=document.querySelector('#exit'), reset=document.querySelector('#reset'), feedback=document.querySelector('#status');
+scene.addEventListener('loaded',()=>{
+const T=AFRAME.THREE, base=scene.object3D;
+const mats={}, shapes={};
+function put(p,o,x,y,z){p.add(o);o.position.set(x,y,z);return o}
+function group(p,x=0,y=0,z=0){return put(p,new T.Group(),x,y,z)}
+function obj(p,g,c,x,y,z){
+ let m=typeof c==='string'?(mats[c]??=new T.MeshStandardMaterial({color:c,roughness:.82})):c;
+ return put(p,new T.Mesh(g,m),x,y,z)
+}
+function box(p,x,y,z,w,h,d,c,r=0){
+ let k=[w,h,d,r].join();
+ if(!shapes[k]){
+ let n=r?10:1,g=new T.BoxGeometry(w,h,d,n,n,n);
+ if(r){let a=g.attributes.position,v=new T.Vector3(),q=new T.Vector3(),limit=new T.Vector3(w/2-r,h/2-r,d/2-r);
+ for(let i=0;i<a.count;i++){v.fromBufferAttribute(a,i);q.copy(v).clamp(limit.clone().negate(),limit);v.sub(q).normalize().multiplyScalar(r).add(q);a.setXYZ(i,v.x,v.y,v.z)}
+ g.computeVertexNormals()}
+ shapes[k]=g}
+ return obj(p,shapes[k],c,x,y,z)
+}
+function cyl(p,x,y,z,r,h,c,b=r){return obj(p,new T.CylinderGeometry(r,b,h,48),c,x,y,z)}
+function ball(p,x,y,z,w,h,d,c){let o=obj(p,new T.SphereGeometry(1,24,16),c,x,y,z);o.scale.set(w,h,d);return o}
+function texture(draw){let a=document.createElement('canvas');a.width=a.height=512;draw(a.getContext('2d'));let t=new T.CanvasTexture(a);t.colorSpace=T.SRGBColorSpace;return t}
+let shade=texture(ctx=>{let f=ctx.createRadialGradient(256,256,0,256,256,256);f.addColorStop(0,'#261304dd');f.addColorStop(.48,'#26130477');f.addColorStop(1,'#26130400');ctx.fillStyle=f;ctx.fillRect(0,0,512,512)});
+function shadow(p,x,z,w,d,y=.026){let o=obj(p,new T.PlaneGeometry(w,d),new T.MeshBasicMaterial({map:shade,transparent:true,depthWrite:false}),x,y,z);o.rotation.x=-Math.PI/2}
+const oak='#925837',dark='#492D23',milk='#FFF4DF',ink='#25302C',rust='#C36037',gold='#D89B52';
+let fabric=new T.MeshStandardMaterial({color:'#AE4333'}), glow=new T.MeshBasicMaterial({color:'#fff7df'});
+function seat(p){
+ shadow(p,0,0,1.65,1.28);
+ for(let x of [-.35,.35])for(let z of [-.29,.29]){
+ cyl(p,x,.145,z,.052,.26,dark,.035);shadow(p,x,z,.25,.19)}
+ box(p,0,.26,0,.87,.105,.78,oak,.045);
+ box(p,0,.405,.025,.78,.21,.76,fabric,.095);
+ box(p,0,.72,-.32,.87,.72,.22,fabric,.105).rotation.x=-.15;
+ for(let i of [-1,1]){
+ box(p,i*.43,.475,0,.155,.46,.84,fabric,.075);
+ box(p,i*.43,.701,0,.145,.047,.78,oak,.022);
+ }
+ box(p,0,.614,-.085,.57,.23,.165,'#EAC397',.078).rotation.x=-.16
+}
+function rug(p,x,z,r,col){
+ let g=group(p,x,0,z);
+ cyl(g,0,.012,0,r,.013,col);for(let f of [.84,.89,.96]){
+ let o=obj(g,new T.RingGeometry(r*f-.012,r*f,100),milk,0,.02,0);o.rotation.x=-Math.PI/2}
+}
+function table(p,x,z,r,h){
+ shadow(p,x,z,2*r+.45,2*r+.3);
+ cyl(p,x,h/2,z,r*.39,h-.03,oak,r*.5);
+ cyl(p,x,h,z,r,.055,milk);
+ box(p,x,h+.046,z,.26,.033,.18,ink).rotation.y=.2;
+ box(p,x,h+.08,z,.22,.034,.15,rust).rotation.y=-.12;
+ cyl(p,x+r*.5,h+.112,z,.065,.16,milk)
+}
+function plant(p,x,z){
+ shadow(p,x,z,1,.9,.014);cyl(p,x,.235,z,.225,.46,'#BC805A',.16);cyl(p,x,.47,z,.21,.012,dark);
+ for(let i=0;i<17;i++){let g=group(p,x,.47,z);g.rotation.y=i*2.4;let a=group(g);a.rotation.z=.18+i*.059;
+ let l=1.22-i*.04;cyl(a,0,l*.33,0,.009,l*.66,'#435137');ball(a,0,l*.78,0,.105,l*.35,.034,['#496344','#304F38','#738551'][i%3])}
+}
+function pendant(p,x,z,y,r){
+ cyl(p,x,(3+y)/2,z,.009,3-y,ink);ball(p,x,y-.045,z,r*.44,.12,r*.44,glow);
+ cyl(p,x,y+.095,z,.085,.21,ink,r);cyl(p,x,y-.009,z,r,.018,gold)
+}
+function art(p,x,y,w,h,alt){
+ box(p,x,y,-3.898,w+.06,h+.06,.068,dark);
+ let map=texture(c=>{c.fillStyle='#f9ecd4';c.fillRect(0,0,512,512);
+ c.fillStyle=alt?'#dc7948':'#db9c52';c.beginPath();c.arc(alt?350:165,150,85,0,7);c.fill();
+ let colors=alt?['#91a498','#36615d','#173d41']:['#dda26d','#b45431','#692f24'];
+ colors.forEach((k,i)=>{c.fillStyle=k;c.beginPath();c.moveTo(0,512);c.lineTo(0,190+i*101);c.bezierCurveTo(160,420+i*52,320,60+i*135,512,210+i*95);c.lineTo(512,512);c.fill()})});
+ obj(p,new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}),x,y,-3.86)
+}
+const room=group(base),A=group(base),B=group(base),mainChair=document.querySelector('#chair').object3D;
+seat(mainChair);
+for(let i=0;i<25;i++)box(room,-2.4+i*.2,.002,-2,.198,.004,4,['#CEAA85','#D8B794','#D2AE88','#DFC3A1'][i%4]);
+box(room,0,3.04,-2,5,.09,4,milk);
+for(let i of [-1,1]){
+ box(room,i*2.43,.07,-2,.035,.14,4,milk);
+ box(room,i*2.425,1.57,-2.42,.035,2.26,2.48,oak);
+ box(room,i*2.398,1.57,-2.42,.03,2.14,2.35,glow);
+ for(let j=0;j<5;j++)box(room,i*2.36,1.57,-3.59+j*.585,.06,2.2,.035,oak);
+ box(room,i*2.34,.49,-2.42,.19,.06,2.5,milk);
+}
+box(room,0,.07,-3.92,5,.14,.045,milk);
+// A: a library and reading chair.
+rug(A,-.69,-2.38,1.37,'#B58057');table(A,.12,-2.03,.325,.52);plant(A,-1.95,-3.23);
+pendant(A,-1.54,-2.45,1.73,.33);art(A,-.59,1.71,1.21,1.54,false);
+box(A,1.415,1.43,-3.87,1.87,2.86,.075,dark);
+for(let j=0;j<3;j++)box(A,.49+j*.925,1.43,-3.67,.055,2.86,.48,oak);
+for(let j=0;j<6;j++){
+ let y=.61+j*.445;box(A,1.41,y,-3.66,1.9,.048,.49,oak);
+ if(j===5)break;
+ for(let i=0;i<2;i++){
+ let x=.58+i*.925;
+ if((i+j)%3===0){ball(A,x+.36,y+.17,-3.62,.15,.16,.15,j?milk:rust);cyl(A,x+.36,y+.32,-3.62,.07,.1,j?milk:rust);continue}
+ for(let k=0;k<6+j%3;k++){let h=.21+((k*3+j)%7)*.022;
+ box(A,x+.082*k,y+.025+h/2,-3.63,.074,h,.26,[milk,rust,'#698780',gold,'#A78E74'][(k+j)%5])}
+ }}
+for(let i=0;i<4;i++)box(A,.72+i*.46,.31,-3.63,.452,.58,.46,oak);
+// B: paired lounge chairs around a low table.
+rug(B,0,-2.53,1.4,'#657F79');table(B,0,-2.13,.46,.36);
+let second=group(B,-1.01,0,-2.68);seat(second);second.rotation.y=.72;
+for(let i=0;i<18;i++)box(B,-2.36+i*.065,1.5,-3.88,.04,3,.09,oak);
+plant(B,1.94,-3.3);art(B,.1,1.63,1.91,1.15,true);
+box(B,.04,.355,-3.57,2.38,.42,.48,dark,.05);
+for(let i=0;i<4;i++){box(B,-.84+i*.59,.37,-3.32,.578,.345,.04,oak);cyl(B,-.84+i*.59,.08,-3.56,.05,.16,dark)}
+pendant(B,0,-2.5,2.15,.49);
+function layout(x){
+ let b=x>0;A.visible=!b;B.visible=b;
+ let chair=document.querySelector('#chair');
+ chair.setAttribute('position',{x,y:0,z:b?-2.68:-2.55});chair.setAttribute('rotation',{x:0,y:b?-41:x<0?26:0,z:0});
+ if(!x){A.visible=false;B.visible=false}
+ color(b?'#254F76':'#AE4333');wall(b?'#94AB93':'#EBD8BC');
+}
+
+ window.layout=layout;window.fabric=fabric;moveChair(-.81);
+ const look=view.components['look-controls'];
+ if(look?.pitchObject)look.pitchObject.rotation.x=-0.135;
+ const renderer=scene.renderer, stereo=new T.StereoCamera();
+ stereo.eyeSep=0.064; stereo.aspect=0.5;
+ const original=renderer.render.bind(renderer), size=new T.Vector2();
+ let active=false, saved, raw=null, reference=null;
+ const euler=new T.Euler(), q=new T.Quaternion(), z=new T.Vector3(0,0,1), fix=new T.Quaternion(-Math.sqrt(.5),0,0,Math.sqrt(.5));
+ const rad=T.MathUtils.degToRad;
+ function orientation(e){
+  if(!active || e.alpha==null||e.beta==null||e.gamma==null)return;
+  const angle=screen.orientation?.angle ?? window.orientation ?? 0;
+  euler.set(rad(e.beta),rad(e.alpha),-rad(e.gamma),'YXZ');
+  raw=new T.Quaternion().setFromEuler(euler).multiply(fix).multiply(q.setFromAxisAngle(z,-rad(angle)));
+  if(!reference){reference=raw.clone();feedback.textContent='Tracking active';}
+  view.object3D.quaternion.copy(saved.rotation).multiply(reference.clone().invert().multiply(raw));
+ }
+ // Render the same scene from two separated eye cameras.
+ renderer.render=function(world,camera){
+  if(!active || camera!==scene.camera)return original(world,camera);
+  camera.updateMatrixWorld(true); stereo.update(camera);
+  renderer.getSize(size); const w=Math.floor(size.x/2), h=size.y;
+  renderer.setScissorTest(true);
+  renderer.setViewport(0,0,w,h);renderer.setScissor(0,0,w,h);original(world,stereo.cameraL);
+  renderer.setViewport(w,0,size.x-w,h);renderer.setScissor(w,0,size.x-w,h);original(world,stereo.cameraR);
+  renderer.setScissorTest(false);renderer.setViewport(0,0,size.x,h);
+ };
+ enter.onclick=async()=>{
+  if(!window.isSecureContext){feedback.textContent='Use HTTPS for sensors';return;}
+  if(!window.DeviceOrientationEvent){feedback.textContent='Orientation unavailable';return;}
+  try{if(typeof DeviceOrientationEvent.requestPermission==='function' && await DeviceOrientationEvent.requestPermission()!=='granted'){feedback.textContent='Permission denied';return;}}catch(e){feedback.textContent='Sensor permission failed';return;}
+  saved={rotation:view.object3D.quaternion.clone()}; reference=null;raw=null;
+  view.setAttribute('look-controls','enabled',false);view.setAttribute('wasd-controls','enabled',false);
+  document.body.classList.add('vr');active=true;document.querySelector("#design").hidden=true;enter.hidden=true;exit.hidden=false;reset.hidden=false;feedback.textContent='Waiting for sensor data';
+  window.addEventListener('deviceorientation',orientation);
+ };
+ reset.onclick=()=>{if(raw){reference=raw.clone();view.object3D.quaternion.copy(saved.rotation);feedback.textContent='Recentered';}else feedback.textContent='No motion data yet';};
+ exit.onclick=()=>{document.body.classList.remove('vr');active=false;window.removeEventListener('deviceorientation',orientation);view.object3D.quaternion.copy(saved.rotation);view.setAttribute('look-controls','enabled',true);view.setAttribute('wasd-controls','enabled',true);document.querySelector("#design").hidden=false;enter.hidden=false;exit.hidden=true;reset.hidden=true;feedback.textContent='';};
+});
+</script>
+</body>
+</html>
